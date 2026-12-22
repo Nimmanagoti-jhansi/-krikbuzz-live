@@ -12,6 +12,11 @@ const envSchema = z.object({
   // Comma-separated list of browser origins allowed by CORS,
   // e.g. "http://localhost:5173,https://krikbuzz.vercel.app"
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  // Pooled Neon connection used by the running app (many short queries).
+  DATABASE_URL: z.string().startsWith('postgres', 'DATABASE_URL must be a postgres:// connection string'),
+  // Max connections this process opens. Small on purpose: Neon's pooler
+  // multiplexes them, and the free tier limits total connections.
+  DB_POOL_MAX: z.coerce.number().int().positive().default(10),
 });
 
 export type Env = z.infer<typeof envSchema> & { corsOrigins: string[] };

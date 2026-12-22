@@ -20,3 +20,6 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 .neon
+
+# Prisma generated client (rebuilt by 'prisma generate' on install/build)
+server/src/generated/

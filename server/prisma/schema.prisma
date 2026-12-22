@@ -1,0 +1,226 @@
+// Krikbuzz Live database schema.
+// Connection URLs live in prisma.config.ts (Prisma 7), never in this file.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  fan
+  admin
+}
+
+enum MatchStatus {
+  scheduled
+  live
+  completed
+}
+
+enum InningsStatus {
+  in_progress
+  completed
+}
+
+// null on Ball.extraType means a normal delivery with no extras.
+enum ExtraType {
+  wide
+  no_ball
+  bye
+  leg_bye
+}
+
+enum CommentarySource {
+  ai
+  fallback
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(fan)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  predictions      Prediction[]
+  predictionScores PredictionScore[]
+  chatMessages     ChatMessage[]
+}
+
+model Match {
+  id              String      @id // "demo" for the always-live match
+  title           String
+  teamA           String
+  teamB           String
+  venue           String
+  oversPerInnings Int
+  status          MatchStatus @default(scheduled)
+  /// Last ball sequence number handed out for this match. Only ever
+  /// incremented inside a transaction that holds this row's lock, which is
+  /// what makes seq unique and gap-free under concurrency.
+  lastSeq         Int         @default(0)
+  /// Absolute number of the innings in progress (0 = none started yet).
+  currentInnings  Int         @default(0)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  innings          Innings[]
+  balls            Ball[]
+  commentaries     Commentary[]
+  predictions      Prediction[]
+  predictionScores PredictionScore[]
+  chatMessages     ChatMessage[]
+}
+
+model Innings {
+  id          Int           @id @default(autoincrement())
+  matchId     String
+  /// Absolute innings number: 1-2 are game 1, 3-4 are game 2, and so on,
+  /// because the demo match loops forever under the same id.
+  number      Int
+  gameNumber  Int
+  battingTeam String
+  bowlingTeam String
+  runs        Int           @default(0)
+  wickets     Int           @default(0)
+  /// Overs are stored as legal balls (51 legal balls = 8.3 overs). Never decimals.
+  legalBalls  Int           @default(0)
+  extras      Int           @default(0)
+  /// Runs needed to win; only set for the second innings of a game.
+  target      Int?
+  status      InningsStatus @default(in_progress)
+  startedAt   DateTime      @default(now())
+  endedAt     DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  match Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  balls Ball[]
+
+  @@unique([matchId, number])
+}
+
+/// One delivery. Immutable once written, so it has createdAt but no updatedAt.
+model Ball {
+  id              Int        @id @default(autoincrement())
+  matchId         String
+  /// Increasing per match, allocated from Match.lastSeq. Unique per match.
+  seq             Int
+  inningsId       Int
+  inningsNumber   Int
+  /// 1-based over this delivery belongs to ("the 5th over").
+  overNumber      Int
+  /// Legal balls completed in this over after this delivery (0-6).
+  /// A wide or no-ball does not advance it.
+  ballInOver      Int
+  batter          String
+  nonStriker      String
+  bowler          String
+  /// Runs scored off the bat.
+  runsBat         Int        @default(0)
+  extraType       ExtraType?
+  /// Runs credited as extras (wide/no-ball penalty plus any byes run on them).
+  extraRuns       Int        @default(0)
+  /// False for wides and no-balls: they do not count toward the over.
+  isLegal         Boolean
+  isWicket        Boolean    @default(false)
+  wicketKind      String?
+  dismissedBatter String?
+  /// Innings scoreboard after this delivery. Lets any client rebuild the exact
+  /// score from a single ball message, and makes replay self-contained.
+  inningsRuns       Int
+  inningsWickets    Int
+  inningsLegalBalls Int
+  createdAt         DateTime @default(now())
+
+  match      Match       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings    Innings     @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  commentary Commentary?
+
+  @@unique([matchId, seq])
+  @@index([inningsId])
+  @@index([matchId, inningsNumber, overNumber])
+}
+
+/// One AI (or fallback) line per ball, written asynchronously after the ball.
+model Commentary {
+  id        Int              @id @default(autoincrement())
+  ballId    Int              @unique // at most one line per ball, even if a job retries
+  matchId   String
+  seq       Int
+  text      String
+  source    CommentarySource
+  createdAt DateTime         @default(now())
+
+  ball  Ball  @relation(fields: [ballId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, seq])
+}
+
+model Prediction {
+  id            String   @id @default(cuid())
+  userId        String
+  matchId       String
+  inningsNumber Int
+  overNumber    Int
+  /// '0-5' | '6-10' | '11+', also enforced by a CHECK constraint in the migration.
+  bucket        String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match            @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  score PredictionScore?
+
+  // One prediction per fan per over: the database rejects the second one,
+  // even if two requests race past the application check.
+  @@unique([userId, matchId, inningsNumber, overNumber])
+  @@index([matchId, inningsNumber, overNumber])
+}
+
+/// Points awarded for one prediction after its over ends.
+model PredictionScore {
+  id           Int      @id @default(autoincrement())
+  predictionId String   @unique // a prediction can be scored only once
+  userId       String
+  matchId      String
+  points       Int // 10, 3 or 0, also enforced by a CHECK constraint
+  actualRuns   Int
+  createdAt    DateTime @default(now())
+
+  prediction Prediction @relation(fields: [predictionId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match      Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, userId]) // leaderboard: SUM(points) GROUP BY userId
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  matchId   String
+  userId    String
+  text      String   @db.VarChar(280)
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
+}
+
+/// Leader lease so only one server process runs the simulator for a match.
+/// A process may produce balls only while it holds an unexpired lease.
+model SimulatorLease {
+  name      String   @id // e.g. "simulator:demo"
+  ownerId   String
+  expiresAt DateTime
+  updatedAt DateTime @updatedAt
+}

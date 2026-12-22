@@ -20,5 +20,10 @@
   "dependencies": {
     "@neon/config": "^1.18.2",
     "@neon/env": "^2.1.31"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true,
+    "prisma@7.10.1": true
   }
 }
