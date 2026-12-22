@@ -1,0 +1,19 @@
+@import 'tailwindcss';
+
+/* Design tokens: dark navy / charcoal base, green "live" accent. */
+@theme {
+  --color-navy-950: #0b1220;
+  --color-navy-900: #111a2e;
+  --color-navy-800: #1a2540;
+  --color-live: #22c55e;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  @apply bg-navy-950 text-white antialiased;
+}
