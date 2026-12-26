@@ -23,3 +23,6 @@ Thumbs.db
 
 # Prisma generated client (rebuilt by 'prisma generate' on install/build)
 server/src/generated/
+
+# public frontend config (API URL only, no secrets)
+!client/.env.production
