@@ -93,7 +93,17 @@ export async function getMatchDetail(matchId: string): Promise<MatchDetail> {
   const match = await getMatchOrThrow(matchId);
   const { summary, current } = await summarise(match);
   if (!current) {
-    return { ...summary, batters: [], bowlers: [], striker: null, nonStriker: null, currentBowler: null, requiredRunRate: null };
+    return {
+      ...summary,
+      batters: [],
+      bowlers: [],
+      striker: null,
+      nonStriker: null,
+      currentBowler: null,
+      requiredRunRate: null,
+      // Before the first ball, predictions are open for over 1 of innings 1.
+      openOver: { innings: 1, over: 1 },
+    };
   }
 
   const balls = await prisma.ball.findMany({
@@ -139,7 +149,25 @@ export async function getMatchDetail(matchId: string): Promise<MatchDetail> {
     nonStriker: inProgress ? nonStriker : null,
     currentBowler: inProgress ? bowlerForOver(current.bowlingTeam, Math.floor(current.legalBalls / BALLS_PER_OVER) + 1) : null,
     requiredRunRate: requiredRunRate(current.target, current.runs, current.legalBalls, match.oversPerInnings * BALLS_PER_OVER),
+    openOver: inProgress ? await openOverFor(prisma, current, match.oversPerInnings) : null,
   };
+}
+
+/**
+ * The over fans may predict right now: the next over that has NOT started.
+ * If the current over already has a delivery, that is the following over;
+ * between overs it is the over about to begin. null if the innings has no
+ * overs left.
+ */
+export async function openOverFor(
+  db: Pick<typeof prisma, 'ball'>,
+  innings: Pick<Innings, 'id' | 'number' | 'legalBalls'>,
+  oversPerInnings: number,
+): Promise<{ innings: number; over: number } | null> {
+  const currentOver = Math.floor(innings.legalBalls / BALLS_PER_OVER) + 1;
+  const started = await db.ball.findFirst({ where: { inningsId: innings.id, overNumber: currentOver }, select: { id: true } });
+  const over = started ? currentOver + 1 : currentOver;
+  return over <= oversPerInnings ? { innings: innings.number, over } : null;
 }
 
 /**
@@ -151,7 +179,10 @@ export async function getBallsAfter(matchId: string, since: number, limit: numbe
     where: { matchId, seq: { gt: since, ...(upTo !== undefined ? { lte: upTo } : {}) } },
     orderBy: { seq: 'asc' },
     take: limit,
-    include: { innings: { select: { gameNumber: true, battingTeam: true, bowlingTeam: true, target: true } } },
+    include: {
+      innings: { select: { gameNumber: true, battingTeam: true, bowlingTeam: true, target: true } },
+      commentary: { select: { text: true, source: true } },
+    },
   });
-  return balls.map((b) => toBallDto(b, b.innings));
+  return balls.map((b) => toBallDto(b, b.innings, b.commentary));
 }

@@ -80,7 +80,54 @@ export interface BallDto {
   };
   /** Short label for the feed: "4", "W", "1wd", "nb+4", "2lb", ".". */
   label: string;
+  /** Commentary line if already generated (replay/REST). Live balls get it later via a "commentary" message. */
+  commentary: string | null;
+  commentarySource: CommentarySource | null;
   createdAt: string;
+}
+
+export type CommentarySource = 'ai' | 'fallback';
+
+// ---------------------------------------------------------------- predictions, leaderboard, chat, ask
+
+export interface PredictionDto {
+  id: string;
+  innings: number;
+  over: number;
+  bucket: PredictionBucket;
+  createdAt: string;
+  /** Filled in once the over has been bowled and scored. */
+  result: null | { points: number; actualRuns: number };
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  userId: string;
+  name: string;
+  points: number;
+  predictions: number; // scored predictions
+  exact: number; // predictions that earned 10
+}
+
+export interface ChatMessageDto {
+  id: string;
+  matchId: string;
+  user: { id: string; name: string };
+  text: string;
+  createdAt: string;
+}
+
+/** POST /api/matches/:id/ask response. "answer" is the contract; the rest helps the UI. */
+export interface AskResponse {
+  answer: string;
+  intent: string;
+  source: 'ai' | 'template' | 'refusal';
+}
+
+/** The over fans can currently predict (null between innings when no over is open). */
+export interface OpenOver {
+  innings: number;
+  over: number;
 }
 
 // ---------------------------------------------------------------- websocket messages
@@ -122,12 +169,44 @@ export interface WsErrorMessage {
   message: string;
 }
 
+/** AI (or fallback) line for a ball, sent when it is ready (never delays the ball). */
+export interface WsCommentaryMessage {
+  type: 'commentary';
+  seq: number;
+  text: string;
+  source: CommentarySource;
+}
+
+export interface WsChatMessage {
+  type: 'chat';
+  message: ChatMessageDto;
+}
+
+/** An over finished and its predictions were scored. */
+export interface WsOverScoredMessage {
+  type: 'over_scored';
+  inningsNumber: number;
+  overNumber: number;
+  runs: number;
+  bucket: PredictionBucket;
+  scored: number;
+}
+
+export interface WsLeaderboardMessage {
+  type: 'leaderboard';
+  leaderboard: LeaderboardEntry[];
+}
+
 export type WsServerMessage =
   | WsBallMessage
   | WsHelloMessage
   | WsReplayCompleteMessage
   | WsInningsEndMessage
-  | WsErrorMessage;
+  | WsErrorMessage
+  | WsCommentaryMessage
+  | WsChatMessage
+  | WsOverScoredMessage
+  | WsLeaderboardMessage;
 
 // ---------------------------------------------------------------- matches
 
@@ -185,4 +264,6 @@ export interface MatchDetail extends MatchSummary {
   nonStriker: string | null;
   currentBowler: string | null;
   requiredRunRate: number | null;
+  /** The over that predictions are open for right now. */
+  openOver: OpenOver | null;
 }
