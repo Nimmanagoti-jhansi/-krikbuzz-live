@@ -1,11 +1,11 @@
 import type { AddressInfo } from 'node:net';
 import WebSocket from 'ws';
 import type { WsServerMessage } from '@krikbuzz/shared';
-import { createAppServer, type AppServer } from '../../src/server';
+import { createAppServer, type AppServer, type AppServerOptions } from '../../src/server';
 
 /** Starts a full server (HTTP + WebSocket hub) on a random free port. */
-export async function startTestServer(): Promise<AppServer & { wsUrl: string; httpUrl: string }> {
-  const server = createAppServer();
+export async function startTestServer(opts: AppServerOptions = {}): Promise<AppServer & { wsUrl: string; httpUrl: string }> {
+  const server = createAppServer(opts);
   await new Promise<void>((resolve) => server.httpServer.listen(0, resolve));
   const { port } = server.httpServer.address() as AddressInfo;
   return { ...server, wsUrl: `ws://127.0.0.1:${port}`, httpUrl: `http://127.0.0.1:${port}` };

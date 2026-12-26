@@ -21,7 +21,8 @@ function connect(matchId: string, since = 0) {
 }
 
 beforeAll(async () => {
-  server = await startTestServer();
+  // Commentary/scoring off: these tests assert the exact sequence of ball messages.
+  server = await startTestServer({ commentary: false, scoring: false });
 });
 afterAll(async () => {
   await server.close();

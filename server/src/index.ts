@@ -4,6 +4,7 @@ import { prisma } from './db/prisma';
 import { createAppServer } from './server';
 import { ensureDemoMatch } from './services/match.service';
 import { startSimulator, stopAllSimulators } from './simulator/simulator';
+import { startPendingScoreSweep } from './workers/predictionScorer';
 
 /**
  * Process entry point: build the server, make sure the demo match exists,
@@ -18,6 +19,18 @@ async function main() {
   });
 
   if (env.SIMULATOR_ENABLED) startSimulator(DEMO_MATCH_ID, env.SIMULATOR_INTERVAL_MS);
+  // Score any over that finished while the server was down.
+  startPendingScoreSweep(server.hub, [DEMO_MATCH_ID]);
+
+  if (env.KEEPALIVE_URL) {
+    const url = env.KEEPALIVE_URL;
+    setInterval(() => {
+      fetch(url, { signal: AbortSignal.timeout(10_000) }).catch((err: unknown) =>
+        console.error('[keepalive] ping failed:', (err as Error).message),
+      );
+    }, 10 * 60_000).unref();
+    console.log(`[keepalive] pinging ${url} every 10 minutes`);
+  }
 
   // Render sends SIGTERM on redeploy: release the simulator lease first so
   // the new instance starts bowling immediately, then close everything.

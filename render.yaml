@@ -1,0 +1,29 @@
+# Render Blueprint for the Krikbuzz Live API (Express + WebSocket hub + simulator).
+# In Render: New → Blueprint → pick this repo. Fill in the "sync: false" values
+# in the dashboard; they are secrets and never live in the repo.
+services:
+  - type: web
+    name: krikbuzz-live-api
+    runtime: node
+    plan: free
+    region: singapore # same region as the Neon database (ap-southeast-1)
+    # Dev dependencies are needed to build (TypeScript, tsup, Prisma CLI).
+    buildCommand: npm ci --include=dev && npm run build -w server
+    # Apply pending migrations, then start. Migrations are idempotent.
+    startCommand: npm run db:deploy -w server && npm run start -w server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL # Neon POOLED connection string
+        sync: false
+      - key: DATABASE_URL_UNPOOLED # Neon DIRECT connection string (migrations)
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true # Render generates a strong random secret
+      - key: GROQ_API_KEY
+        sync: false
+      - key: CORS_ORIGINS # e.g. https://krikbuzz-live.vercel.app (comma-separated)
+        sync: false
+      - key: KEEPALIVE_URL # https://<this-service>.onrender.com/api/health
+        sync: false
