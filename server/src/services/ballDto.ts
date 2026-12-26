@@ -6,7 +6,11 @@ import { deliveryLabel, formatOvers, runRate } from '../cricket/scoring';
 export type InningsInfo = Pick<Innings, 'gameNumber' | 'battingTeam' | 'bowlingTeam' | 'target'>;
 
 /** Database row → the JSON shape sent over REST and WebSocket. */
-export function toBallDto(ball: Ball, innings: InningsInfo): BallDto {
+export function toBallDto(
+  ball: Ball,
+  innings: InningsInfo,
+  commentary: { text: string; source: 'ai' | 'fallback' } | null = null,
+): BallDto {
   const extraType = ball.extraType as ExtraType | null;
   return {
     seq: ball.seq,
@@ -37,6 +41,8 @@ export function toBallDto(ball: Ball, innings: InningsInfo): BallDto {
       target: innings.target,
     },
     label: deliveryLabel({ ...ball, extraType }),
+    commentary: commentary?.text ?? null,
+    commentarySource: commentary?.source ?? null,
     createdAt: ball.createdAt.toISOString(),
   };
 }

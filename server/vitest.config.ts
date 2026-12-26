@@ -27,7 +27,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
-    env: { ...testEnv, DATABASE_URL: testDbUrl, NODE_ENV: 'test' },
+    // GROQ_API_KEY is blanked: tests use stub AI providers and must never spend real quota.
+    env: { ...testEnv, DATABASE_URL: testDbUrl, NODE_ENV: 'test', GROQ_API_KEY: '' },
     // Test files share one database, so run them one at a time.
     fileParallelism: false,
     testTimeout: 20_000,
