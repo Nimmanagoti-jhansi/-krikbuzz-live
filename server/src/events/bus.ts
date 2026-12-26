@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import type { ChatMessageDto } from '@krikbuzz/shared';
 import type { RecordedDelivery } from '../services/ball.service';
 
 /**
@@ -13,6 +14,8 @@ import type { RecordedDelivery } from '../services/ball.service';
  */
 interface BusEvents {
   delivery: [RecordedDelivery];
+  /** A chat message passed moderation and was stored. */
+  chat: [ChatMessageDto];
 }
 
 class TypedBus extends EventEmitter<BusEvents> {}
