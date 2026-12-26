@@ -63,10 +63,20 @@ function loadEnv(): Env {
   }
   return {
     ...parsed.data,
-    corsOrigins: parsed.data.CORS_ORIGINS.split(',')
-      .map((o) => o.trim())
-      .filter(Boolean),
+    corsOrigins: parseOrigins(parsed.data.CORS_ORIGINS),
   };
+}
+
+/**
+ * "https://a.app/, 'http://localhost:5173'" → ["https://a.app", "http://localhost:5173"].
+ * Browsers send the Origin header without a trailing slash, so a pasted
+ * "https://site.app/" would otherwise never match.
+ */
+export function parseOrigins(raw: string): string[] {
+  return raw
+    .split(',')
+    .map((o) => o.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, ''))
+    .filter(Boolean);
 }
 
 export const env = loadEnv();

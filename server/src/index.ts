@@ -16,6 +16,7 @@ async function main() {
 
   server.httpServer.listen(env.PORT, () => {
     console.log(`[server] listening on http://localhost:${env.PORT} (${env.NODE_ENV}), WebSocket at /ws`);
+    console.log(`[server] CORS allowed origins: ${env.corsOrigins.join(', ')}`);
   });
 
   if (env.SIMULATOR_ENABLED) startSimulator(DEMO_MATCH_ID, env.SIMULATOR_INTERVAL_MS);
