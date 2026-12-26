@@ -17,6 +17,19 @@ const envSchema = z.object({
   // Max connections this process opens. Small on purpose: Neon's pooler
   // multiplexes them, and the free tier limits total connections.
   DB_POOL_MAX: z.coerce.number().int().positive().default(10),
+  // Signs login tokens. Must be long and random; anyone who has it can forge logins.
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_EXPIRES_IN: z.string().default('7d'),
+  // Simulator: on by default, turned off in tests (tests drive balls themselves).
+  SIMULATOR_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  // Milliseconds between balls. Contract: at least one ball every 3 seconds,
+  // so 2500 leaves headroom for database latency.
+  SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(200).max(3000).default(2500),
+  // Max balls returned by one GET /balls request (see ARCHITECTURE.md trade-offs).
+  BALLS_PAGE_LIMIT: z.coerce.number().int().positive().default(5000),
 });
 
 export type Env = z.infer<typeof envSchema> & { corsOrigins: string[] };
