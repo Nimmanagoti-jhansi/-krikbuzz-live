@@ -2,6 +2,8 @@ import express from 'express';
 import cors from 'cors';
 import { env } from './config/env';
 import { healthRouter } from './routes/health.routes';
+import { authRouter } from './routes/auth.routes';
+import { matchesRouter } from './routes/matches.routes';
 import { errorHandler, notFoundHandler } from './middleware/errors';
 
 /**
@@ -24,6 +26,8 @@ export function createApp() {
   app.use(express.json({ limit: '16kb' }));
 
   app.use('/api/health', healthRouter);
+  app.use('/api/auth', authRouter);
+  app.use('/api/matches', matchesRouter);
 
   // Must come after every route.
   app.use(notFoundHandler);
