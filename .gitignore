@@ -26,3 +26,4 @@ server/src/generated/
 
 # public frontend config (API URL only, no secrets)
 !client/.env.production
+.vercel
