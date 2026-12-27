@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import type { MatchDetail } from '@krikbuzz/shared';
+import type { BallDto, MatchDetail } from '@krikbuzz/shared';
 import { DEMO_MATCH_ID } from '@krikbuzz/shared';
 import { ListOrdered, MessageCircle, MessagesSquare, Radio, Target, Trophy } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
+import { loadSnapshot, saveSnapshot } from '../lib/offline';
 import { useAuth } from '../lib/auth';
 import { useMatchSocket } from '../hooks/useMatchSocket';
 import { Scoreboard } from '../components/Scoreboard';
@@ -29,14 +30,30 @@ export function MatchPage() {
   const [since, setSince] = useState<number | null>(null);
   const [tab, setTab] = useState('feed');
   const [sideTab, setSideTab] = useState('predict');
+  // PWA: when the first load fails for lack of network, the scorecard saved on this device.
+  const [offlineSavedAt, setOfflineSavedAt] = useState<string | null>(null);
+  const [snapshotBalls, setSnapshotBalls] = useState<BallDto[]>([]);
+  const hasMatch = useRef(false);
 
   const loadMatch = useCallback(async () => {
     try {
       const { match } = await api.match(id);
       setMatch(match);
+      hasMatch.current = true;
       setError(null);
+      setOfflineSavedAt(null);
       return match;
     } catch (err) {
+      const snapshot = err instanceof ApiError && err.status === 0 ? loadSnapshot(id) : null;
+      // Only fall back on the first load: a failed refresh never replaces fresher data on screen.
+      if (snapshot && !hasMatch.current) {
+        setMatch(snapshot.match);
+        hasMatch.current = true;
+        setSnapshotBalls(snapshot.balls);
+        setOfflineSavedAt(snapshot.savedAt);
+        setError(null);
+        return snapshot.match;
+      }
       setError(err instanceof ApiError && err.status === 404 ? 'This match does not exist.' : 'Could not load the match. Is the server reachable?');
       return null;
     }
@@ -46,11 +63,19 @@ export function MatchPage() {
   useEffect(() => {
     setMatch(null);
     setSince(null);
+    hasMatch.current = false;
     void loadMatch().then((m) => m && setSince(Math.max(0, m.lastSeq - HISTORY)));
   }, [loadMatch]);
 
   const live = useMatchSocket(id, since);
-  const latest = live.balls.at(-1) ?? null;
+  // Live balls once the socket delivers; until then (offline), the saved ones.
+  const balls = live.balls.length > 0 ? live.balls : snapshotBalls;
+  const latest = balls.at(-1) ?? null;
+
+  // Keep the offline copy fresh while we have live data.
+  useEffect(() => {
+    if (match && !offlineSavedAt) saveSnapshot(id, match, live.balls);
+  }, [id, match, live.balls, offlineSavedAt]);
 
   // Batter/bowler figures and the open prediction over come from the REST detail.
   // Refresh it after new balls, at most once every 2 s.
@@ -66,8 +91,8 @@ export function MatchPage() {
   }, [latest?.seq, loadMatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const thisOver = useMemo(
-    () => (latest ? live.balls.filter((b) => b.inningsNumber === latest.inningsNumber && b.overNumber === latest.overNumber) : []),
-    [live.balls, latest],
+    () => (latest ? balls.filter((b) => b.inningsNumber === latest.inningsNumber && b.overNumber === latest.overNumber) : []),
+    [balls, latest],
   );
 
   if (error && !match) return <ErrorState message={error} onRetry={() => void loadMatch().then((m) => m && setSince(Math.max(0, m.lastSeq - HISTORY)))} />;
@@ -78,7 +103,7 @@ export function MatchPage() {
   const feed = (
     <div className="space-y-4">
       {report && <InningsSummaryCard report={report} />}
-      <BallFeed balls={live.balls} commentary={live.commentary} inningsEnd={live.inningsEnd} />
+      <BallFeed balls={balls} commentary={live.commentary} inningsEnd={live.inningsEnd} />
     </div>
   );
   const predict = <PredictionPanel matchId={id} openOver={match.openOver} overScored={live.overScored} />;
@@ -108,7 +133,15 @@ export function MatchPage() {
       {live.status === 'reconnecting' && (
         <FormMessage kind="info">Connection lost. Reconnecting; you will get every ball you missed, in order.</FormMessage>
       )}
-      {live.status === 'offline' && <FormMessage kind="error">You are offline. The score will catch up as soon as you reconnect.</FormMessage>}
+      {offlineSavedAt ? (
+        <FormMessage kind="info">
+          You are offline. Showing the scorecard saved at{' '}
+          {new Date(offlineSavedAt).toLocaleString([], { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}. It goes live again as soon as
+          you reconnect, with every missed ball.
+        </FormMessage>
+      ) : (
+        live.status === 'offline' && <FormMessage kind="error">You are offline. The score will catch up as soon as you reconnect.</FormMessage>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="space-y-4">
