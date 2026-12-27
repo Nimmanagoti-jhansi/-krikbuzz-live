@@ -121,6 +121,10 @@ Speculative and unknown questions, and questions about data that does not exist 
 
 **Commentary** (`server/src/ai/commentary.ts`) gets only that one ball's facts (bowler, batter, runs, extra, wicket, score after the ball). The same number check applies: any number in the AI's line that is not in the ball facts rejects the line, and a deterministic fallback built from the same facts is used instead. Names are fictional squads stored with the match, so there is no real player whose stats the model could "remember".
 
+**Innings summary (G2)** (`server/src/ai/inningsSummary.ts`) follows the same rule. When the last ball of an innings is committed, a worker on the event bus computes the facts from stored balls: top scorer, best bowling (or most economical if nobody took a wicket), the biggest over, boundary counts and the result. From these, code writes the 3 highlight lines and a draft sentence. The AI may reword the draft. Its text is kept only if every number in it is in the facts **and** it does not claim "all out" with fewer than 10 wickets. Otherwise the draft is stored. One `InningsReport` row per innings (unique `inningsId`, CHECK for exactly 3 highlights), pushed as `innings_summary` and returned as `lastReport` on page load.
+
+The number check reads **number words as well as digits** and compares by value (`3.0` = "three"). In testing, a real model wrote "two fours" when the facts said 1 four. That slipped past a digits-only check, so the check was extended, and the fix applies to commentary and Ask too. "a four" / "1 four" (the name of a boundary) is not read as a count.
+
 **Moderation** (`server/src/ai/moderation.ts`) is the one place the AI makes a decision, and it **fails closed**: a fast blocklist (with leetspeak and spacing normalisation) runs first, then a safety model returns a JSON verdict. No verdict, invalid JSON, or provider down means the message is not posted (HTTP 503), never "allowed by default". Abuse returns 422 and is neither stored nor broadcast.
 
 ## 5. Never blocking the live feed
@@ -173,4 +177,5 @@ The data model already supports this: balls are immutable and sequenced, so any 
 | Fail-closed moderation | Never posts unmoderated abuse | Chat is unavailable when the AI provider is down |
 | Fallback commentary under quota | Every ball has a line within the free tier | Many lines are templated rather than AI-written |
 | One process, in-memory bus and limiter | Simplest correct design for one instance on a free host | Needs Redis to scale out (section 8) |
+| Offline scorecard saved by the page (localStorage), not cached API responses in the service worker | The worker never serves stale live data; the page labels the offline copy with its time | A device only has what it saw the last time it was online |
 | Free hosting (Render, Neon, Vercel) | No budget | Render can sleep or restart; a self-ping keeps it awake, and clients replay anything missed during a restart |

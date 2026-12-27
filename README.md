@@ -33,8 +33,9 @@ These are deliberately public demo accounts (created by `prisma/seed.ts`). Anyon
 | **M6b** Ask the match | ✅ Classify the question → SQL over stored balls → answer computed in code → LLM may only reword it, and the reworded text must contain exactly the computed numbers. Speculative or unanswerable questions are refused. | `server/src/ai/ask.ts` |
 | **M7** Product quality | ✅ Mobile-first (tabs on phones, two columns on desktop), loading, empty and error states everywhere, connection and reconnecting status, ARIA tabs with arrow keys, live regions for score and chat, labelled forms, skip link, visible focus, reduced-motion support. | `client/src/` |
 | G1 Redis across 2 instances | ❌ Not built. The in-process event bus is the single seam where Redis pub/sub would go (see ARCHITECTURE.md). |  |
-| G2 Innings summary | ❌ Not built. An `innings_end` event with the final score and result is broadcast and shown. |  |
-| Bonus (push, PWA, voice) | ❌ Not built. |  |
+| G2 Innings summary | ✅ When an innings ends, a summary with **3 highlights** (top scorer, best bowling, biggest over) is pushed as `innings_summary` and shown above the feed. Highlights and the draft sentence are computed in code from stored balls; the AI may only reword the draft, and its text is kept only if every number in it (digits **or words**) is in the facts. One row per innings (unique + CHECK for exactly 3 highlights). | `server/src/ai/inningsSummary.ts`, `workers/inningsSummaryWorker.ts` |
+| Bonus: PWA, offline scorecard | ✅ Installable (manifest + icons). A service worker caches the app shell; the page saves each fresh scorecard on the device, and with no network shows it with an "offline, saved at" banner, then goes live again with replay. API/WebSocket traffic is never cached. | `client/public/sw.js`, `client/src/lib/offline.ts` |
+| Bonus: push, voice | ❌ Not built. |  |
 
 ## Results from the live link
 
@@ -61,7 +62,7 @@ Base URL: `https://krikbuzz-live-api-n3lg.onrender.com`. JSON in and out. Errors
 | `POST /api/auth/login` | – | `{email,password}` | `200 {"token","user"}` (401 on bad credentials) |
 | `GET /api/auth/me` | Bearer | – | `{"user"}` |
 | `GET /api/matches` | – | – | `{"matches":[...]}` |
-| `GET /api/matches/:id` | – | – | `{"match"}` with batting/bowling figures and the open prediction over |
+| `GET /api/matches/:id` | – | – | `{"match"}` with batting/bowling figures, the open prediction over and `lastReport` (latest innings summary) |
 | `GET /api/matches/:id/balls?since=<seq>` | – | – | `{"balls":[...]}` every ball with `seq > since`, ascending (pages of 5000 with `hasMore`/`nextSince`) |
 | `POST /api/matches/:id/predictions` | Bearer | `{innings,over,bucket}` bucket `0-5`, `6-10` or `11+` | `201 {"prediction"}`; 409 `OVER_LOCKED` / `ALREADY_PREDICTED` |
 | `GET /api/matches/:id/predictions` | Bearer | – | `{"predictions"}` (your own, with results) |
@@ -82,6 +83,7 @@ Every message is one JSON object with a `type`.
 | `replay_complete` | All missed balls sent; everything after is live | `lastSeq, replayed` |
 | `commentary` | AI or fallback line ready for a ball | `seq, text, source` |
 | `innings_end` | An innings finished | final score, `result` when the game ends |
+| `innings_summary` | Shortly after `innings_end` (G2) | `summary`: score, `result`, `text`, 3 `highlights`, `source` (`ai`/`fallback`) |
 | `over_scored` | An over's predictions were scored | `overNumber, runs, bucket` |
 | `leaderboard` | After scoring | `leaderboard` |
 | `chat` | A message passed moderation | `message` |
@@ -144,6 +146,7 @@ The test runner refuses to start if the test database URL equals the development
 | `predictions` | Locking at over start (including a wide), duplicates, 10/3/0 scoring, idempotent re-scoring, leaderboard ranks |
 | `chat` | Valid messages, rate limit, 422 moderation, nothing stored or broadcast on rejection, 503 when the moderator is down |
 | `ai` | Commentary grounding and fallback, never blocking ball delivery, Ask intents, grounded rewording, refusals |
+| `inningsSummary` | Highlights from a hand-built innings, number words caught by the grounding check, false "all out" rejected, AI down → template, one row under concurrent requests, worker push and AI gating, `lastReport` in the API |
 | `health` | Health contract, CORS allow/deny, 404, malformed JSON |
 
 Live-link check (no setup needed): `node scripts/live-check.mjs <api-url> [clients=50] [seconds=30]`.
@@ -159,6 +162,8 @@ Live-link check (no setup needed): `node scripts/live-check.mjs <api-url> [clien
 ## Known limitations
 
 - **Free hosting:** Render's free tier sleeps after 15 minutes without inbound HTTP traffic. The server pings its own health URL every 10 minutes (`KEEPALIVE_URL`) to stay awake so the simulator keeps bowling; a Render restart pauses the match for under a minute, and fans then reconnect and replay what they missed.
+- **Innings summaries** use the AI only when someone is watching and at most once per 30 minutes (quota); otherwise the computed template text is used. Highlights are always computed.
+- **Offline scorecard** shows the copy saved on that device the last time it was online; a device that never opened the app online has nothing to show.
 - **AI quota:** the Groq free tier allows about 100 requests per day per model. Commentary spends AI calls only while someone is watching, prioritises wickets and boundaries, and is capped by a token bucket (burst 20, 8 per hour); every other ball gets the deterministic fallback line. Every ball always has a line.
 - **Single instance:** the event bus, chat rate limiter and moderation cache are in memory. Two server instances would need Redis (see ARCHITECTURE.md, "Scaling").
 - **Storage growth:** about 35,000 balls a day. Fine for the challenge period on Neon's free plan; production would archive old games.
