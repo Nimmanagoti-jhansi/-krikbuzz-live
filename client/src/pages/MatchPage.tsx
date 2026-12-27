@@ -9,6 +9,7 @@ import { useMatchSocket } from '../hooks/useMatchSocket';
 import { Scoreboard } from '../components/Scoreboard';
 import { Crease } from '../components/Crease';
 import { BallFeed } from '../components/BallFeed';
+import { InningsSummaryCard } from '../components/InningsSummaryCard';
 import { PredictionPanel } from '../components/PredictionPanel';
 import { Leaderboard } from '../components/Leaderboard';
 import { ChatPanel } from '../components/ChatPanel';
@@ -72,7 +73,14 @@ export function MatchPage() {
   if (error && !match) return <ErrorState message={error} onRetry={() => void loadMatch().then((m) => m && setSince(Math.max(0, m.lastSeq - HISTORY)))} />;
   if (!match) return <Loading label="Loading match…" className="min-h-[50vh]" />;
 
-  const feed = <BallFeed balls={live.balls} commentary={live.commentary} inningsEnd={live.inningsEnd} />;
+  // G2: the live summary if one arrived on this socket, else the latest stored one.
+  const report = live.inningsSummary ?? match.lastReport;
+  const feed = (
+    <div className="space-y-4">
+      {report && <InningsSummaryCard report={report} />}
+      <BallFeed balls={live.balls} commentary={live.commentary} inningsEnd={live.inningsEnd} />
+    </div>
+  );
   const predict = <PredictionPanel matchId={id} openOver={match.openOver} overScored={live.overScored} />;
   const board = <Leaderboard matchId={id} live={live.leaderboard} />;
   const chat = <ChatPanel matchId={id} live={live.chat} />;

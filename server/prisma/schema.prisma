@@ -77,6 +77,7 @@ model Match {
   predictions      Prediction[]
   predictionScores PredictionScore[]
   chatMessages     ChatMessage[]
+  inningsReports   InningsReport[]
 }
 
 model Innings {
@@ -101,8 +102,9 @@ model Innings {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  match Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
-  balls Ball[]
+  match  Match          @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  balls  Ball[]
+  report InningsReport?
 
   @@unique([matchId, number])
 }
@@ -223,4 +225,21 @@ model SimulatorLease {
   ownerId   String
   expiresAt DateTime
   updatedAt DateTime @updatedAt
+}
+
+/// AI innings summary (G2): written once when an innings ends.
+/// Highlights are computed in code; the AI may only word the text.
+model InningsReport {
+  id         Int              @id @default(autoincrement())
+  inningsId  Int              @unique // one summary per innings, even if two events race
+  matchId    String
+  text       String
+  highlights String[]
+  source     CommentarySource
+  createdAt  DateTime         @default(now())
+
+  innings Innings @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  match   Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
 }

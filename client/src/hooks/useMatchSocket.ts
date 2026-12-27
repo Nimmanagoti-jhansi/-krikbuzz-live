@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { BallDto, ChatMessageDto, LeaderboardEntry, WsInningsEndMessage, WsOverScoredMessage, WsServerMessage } from '@krikbuzz/shared';
+import type { BallDto, ChatMessageDto, InningsReportDto, LeaderboardEntry, WsInningsEndMessage, WsOverScoredMessage, WsServerMessage } from '@krikbuzz/shared';
 import { WS_URL } from '../lib/config';
 
 export type ConnectionStatus = 'connecting' | 'replaying' | 'live' | 'reconnecting' | 'offline';
@@ -13,6 +13,7 @@ export interface MatchSocketState {
   leaderboard: LeaderboardEntry[] | null; // null until the first live push
   inningsEnd: WsInningsEndMessage | null;
   overScored: WsOverScoredMessage | null;
+  inningsSummary: InningsReportDto | null; // G2: arrives shortly after innings_end
   reconnects: number;
 }
 
@@ -38,6 +39,7 @@ export function useMatchSocket(matchId: string, initialSince: number | null): Ma
     leaderboard: null,
     inningsEnd: null,
     overScored: null,
+    inningsSummary: null,
     reconnects: 0,
   });
   const lastSeq = useRef(0);
@@ -92,6 +94,9 @@ export function useMatchSocket(matchId: string, initialSince: number | null): Ma
             break;
           case 'innings_end':
             setState((s) => ({ ...s, inningsEnd: msg }));
+            break;
+          case 'innings_summary':
+            setState((s) => ({ ...s, inningsSummary: msg.summary }));
             break;
           case 'over_scored':
             setState((s) => ({ ...s, overScored: msg }));

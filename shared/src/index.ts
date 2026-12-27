@@ -197,6 +197,12 @@ export interface WsLeaderboardMessage {
   leaderboard: LeaderboardEntry[];
 }
 
+/** AI innings summary (G2), sent a moment after `innings_end`. */
+export interface WsInningsSummaryMessage {
+  type: 'innings_summary';
+  summary: InningsReportDto;
+}
+
 export type WsServerMessage =
   | WsBallMessage
   | WsHelloMessage
@@ -206,7 +212,28 @@ export type WsServerMessage =
   | WsCommentaryMessage
   | WsChatMessage
   | WsOverScoredMessage
-  | WsLeaderboardMessage;
+  | WsLeaderboardMessage
+  | WsInningsSummaryMessage;
+
+/**
+ * Summary of a finished innings. The three highlights are computed in code
+ * from stored balls; `text` is AI-worded only if every number in it appears
+ * in those facts (source 'ai'), otherwise a template (source 'fallback').
+ */
+export interface InningsReportDto {
+  inningsNumber: number;
+  gameNumber: number;
+  battingTeam: string;
+  bowlingTeam: string;
+  runs: number;
+  wickets: number;
+  overs: string;
+  result: string | null;
+  text: string;
+  highlights: string[]; // exactly 3
+  source: CommentarySource;
+  createdAt: string;
+}
 
 // ---------------------------------------------------------------- matches
 
@@ -255,6 +282,7 @@ export interface MatchSummary {
   lastSeq: number;
   currentInnings: InningsSummary | null;
   previousInnings: InningsSummary | null; // first innings of the current game, if any
+  lastReport: InningsReportDto | null; // AI summary of the most recently finished innings
 }
 
 export interface MatchDetail extends MatchSummary {

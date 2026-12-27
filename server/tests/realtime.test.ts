@@ -22,7 +22,7 @@ function connect(matchId: string, since = 0) {
 
 beforeAll(async () => {
   // Commentary/scoring off: these tests assert the exact sequence of ball messages.
-  server = await startTestServer({ commentary: false, scoring: false });
+  server = await startTestServer({ commentary: false, scoring: false, summaries: false });
 });
 afterAll(async () => {
   await server.close();
@@ -160,7 +160,7 @@ describe('reconnect and replay', () => {
       const since = (c as TestClient & { since?: number }).since!;
       expectContiguous(c.seqs(), since + 1, TOTAL);
     }
-  });
+  }, 45_000); // 30 balls + 25 replays against a cloud database: give it headroom
 
   it('multiple disconnect/reconnect cycles never lose or repeat a ball', async () => {
     let since = 0;

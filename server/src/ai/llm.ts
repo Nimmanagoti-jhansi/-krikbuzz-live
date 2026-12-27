@@ -160,7 +160,37 @@ export function setLlm(llm: Llm): () => void {
  * the output is discarded and the deterministic text is used instead.
  */
 export function numbersAreGrounded(output: string, facts: string): boolean {
-  const allowed = new Set(facts.match(/\d+(?:\.\d+)?/g) ?? []);
-  const used = output.match(/\d+(?:\.\d+)?/g) ?? [];
-  return used.every((n) => allowed.has(n));
+  const allowed = new Set(numbersIn(facts));
+  return numbersIn(output).every((n) => allowed.has(n));
+}
+
+const WORD_NUMBERS: Record<string, number> = {
+  zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18,
+  nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100,
+};
+// "six-run", "nine‑run" (any dash) or the glued "sixrun" still count as numbers.
+const WORD_RE = new RegExp(`(?<![a-z])(${Object.keys(WORD_NUMBERS).join('|')})(?=$|[^a-z]|runs?\\b|overs?\\b|balls?\\b|wickets?\\b)`, 'g');
+
+/**
+ * Every number a text states, as values: digits ("3.0" and "3" are the same
+ * value) and number words ("two fours" states 2). A model that writes numbers
+ * as words must not slip past the check. "four"/"six" as the name of a
+ * boundary ("hit a four", "1 four") is not a count, so those are only read as
+ * numbers when not preceded by "a"/"another"/"the" or a digit.
+ */
+export function numbersIn(text: string): number[] {
+  const lower = text.toLowerCase().replace(/[\u2010-\u2015]/g, '-');
+  const digits = (lower.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+  const words: number[] = [];
+  for (const m of lower.matchAll(WORD_RE)) {
+    const before = lower.slice(Math.max(0, m.index - 9), m.index);
+    // "a four", "another six", "1 four": the name of a boundary, not a count
+    // ("a six-run over" is still a count: 6).
+    const after = lower.slice(m.index + m[0].length);
+    const isCount = /^[-\s]?(runs?|overs?|balls?|wickets?)\b/.test(after);
+    if ((m[1] === 'four' || m[1] === 'six') && !isCount && /(\b(a|another|the)|\d)\s+$/.test(before)) continue;
+    words.push(WORD_NUMBERS[m[1]!]!);
+  }
+  return [...digits, ...words];
 }

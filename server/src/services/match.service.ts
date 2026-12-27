@@ -16,6 +16,7 @@ import {
 import { bowlerForOver } from '../simulator/squads';
 import { currentBatters } from './ball.service';
 import { toBallDto } from './ballDto';
+import { latestReport } from '../ai/inningsSummary';
 
 /** Creates the demo match on boot if it is missing (same values as the seed). */
 export async function ensureDemoMatch(): Promise<void> {
@@ -73,6 +74,7 @@ async function summarise(match: Match): Promise<{ summary: MatchSummary; current
       lastSeq: match.lastSeq,
       currentInnings: current ? toInningsSummary(current) : null,
       previousInnings: previous ? toInningsSummary(previous) : null,
+      lastReport: await latestReport(match.id),
     },
   };
 }

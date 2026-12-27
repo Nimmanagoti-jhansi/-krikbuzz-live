@@ -7,6 +7,7 @@ import { MatchHub } from './realtime/hub';
 import { connectFeedToHub } from './realtime/feedToHub';
 import { CommentaryWorker } from './workers/commentaryWorker';
 import { startPredictionScorer } from './workers/predictionScorer';
+import { startInningsSummaryWorker } from './workers/inningsSummaryWorker';
 
 export interface AppServer {
   app: Express;
@@ -21,6 +22,8 @@ export interface AppServerOptions {
   commentary?: boolean;
   /** Score predictions when overs end (default true). */
   scoring?: boolean;
+  /** Write an AI innings summary when an innings ends (default true). */
+  summaries?: boolean;
 }
 
 /**
@@ -52,6 +55,7 @@ export function createAppServer(opts: AppServerOptions = {}): AppServer {
   }
 
   if (opts.scoring ?? true) stops.push(startPredictionScorer(hub));
+  if (opts.summaries ?? true) stops.push(startInningsSummaryWorker(hub));
 
   return {
     app,

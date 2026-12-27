@@ -10,7 +10,7 @@ export async function resetDb(): Promise<void> {
   }
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
-      "Commentary", "PredictionScore", "Prediction", "ChatMessage",
+      "InningsReport", "Commentary", "PredictionScore", "Prediction", "ChatMessage",
       "Ball", "Innings", "Match", "User", "SimulatorLease"
     RESTART IDENTITY CASCADE
   `);
